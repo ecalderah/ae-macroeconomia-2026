@@ -1,7 +1,3 @@
-# Práctica 8: gráficas
-# Primero hay que correr analisis.py, porque aquí se leen sus resultados.
-# Para correrlo: python figuras.py
-
 import json
 import numpy as np
 import pandas as pd
@@ -13,110 +9,74 @@ veintiles = pd.read_csv("resultados/rangorango_veintiles.csv")
 heterogeneidad = pd.read_csv("resultados/heterogeneidad.csv")
 efectos = pd.read_csv("resultados/efectos_por_edad.csv")
 esc_riq = pd.read_csv("resultados/escolaridad_riqueza.csv")
+AZUL, NARANJA, VERDE = "#257de0", "#f47230", "#00b894"
+base = res["movilidad"]["base"]
 
-AZUL = "#257de0"
-NARANJA = "#f47230"
-VERDE = "#00b894"
 
-# ---------------------------------------------------------------
-# Figura 1: pesos de cada bien en el índice PCA
-# ---------------------------------------------------------------
+def guardar(fig, nombre):
+    fig.tight_layout()
+    fig.savefig(f"resultados/{nombre}.png", dpi=150)
+    plt.close(fig)
+
+
 fig, ejes = plt.subplots(1, 2, figsize=(11, 6))
-for eje, clave, titulo in [(ejes[0], "p_joven", "Hogar a los 14 años (25-34 años)"),
-                           (ejes[1], "h_todos", "Hogar actual")]:
+for eje, clave, titulo in [(ejes[0], "p_joven", "Hogar a los 14 años (25-34 años)"), (ejes[1], "h_todos", "Hogar actual")]:
     c = res["cargas"][clave]
     orden = np.argsort(c["pesos"])
     eje.barh(np.array(c["bienes"])[orden], np.array(c["pesos"])[orden], color=AZUL)
-    eje.set_title(titulo + "\nvarianza explicada = " + str(round(c["varianza_pca"] * 100, 1)) + "%")
+    eje.set(title=f"{titulo}\nvarianza explicada = {c['varianza_pca']:.1%}", xlabel="Peso en el primer componente")
     eje.tick_params(axis="y", labelsize=7)
-    eje.set_xlabel("Peso en el primer componente")
-plt.tight_layout()
-plt.savefig("resultados/fig1_pesos.png", dpi=150)
-plt.close()
+guardar(fig, "fig1_pesos")
 
-# ---------------------------------------------------------------
-# Figura 2: matriz de quintiles y curva rango-rango
-# ---------------------------------------------------------------
 fig, ejes = plt.subplots(1, 2, figsize=(11, 4.5))
 P = np.array(res["movilidad"]["matriz"]["P"]) * 100
+quintiles = [f"Q{i}" for i in range(1, 6)]
 ejes[0].imshow(P, cmap="Blues", vmin=0, vmax=60)
-for i in range(5):
-    for j in range(5):
-        ejes[0].text(j, i, str(round(P[i, j], 1)), ha="center", va="center", fontsize=8)
-ejes[0].set_xticks(range(5))
-ejes[0].set_xticklabels(["Q1", "Q2", "Q3", "Q4", "Q5"])
-ejes[0].set_yticks(range(5))
-ejes[0].set_yticklabels(["Q1", "Q2", "Q3", "Q4", "Q5"])
-ejes[0].set_xlabel("Quintil de riqueza actual")
-ejes[0].set_ylabel("Quintil de riqueza de origen")
-ejes[0].set_title("A. Matriz de transición (%)")
-
-base = res["movilidad"]["base"]
-ejes[1].scatter(veintiles["x"], veintiles["y"], color=AZUL)
+for (i, j), valor in np.ndenumerate(P):
+    ejes[0].text(j, i, f"{valor:.1f}", ha="center", va="center", fontsize=8)
+ejes[0].set_xticks(range(5), quintiles)
+ejes[0].set_yticks(range(5), quintiles)
+ejes[0].set(xlabel="Quintil de riqueza actual", ylabel="Quintil de riqueza de origen", title="A. Matriz de transición (%)")
 xs = np.linspace(0, 100, 50)
-ejes[1].plot(xs, base["alfa"] + base["beta"] * xs, color="black",
-             label="Pendiente = " + str(round(base["beta"], 3)))
+ejes[1].scatter(veintiles["x"], veintiles["y"], color=AZUL)
+ejes[1].plot(xs, base["alfa"] + base["beta"] * xs, color="black", label=f"Pendiente = {base['beta']:.3f}")
 ejes[1].plot(xs, xs, color="gray", linestyle=":", label="Inmovilidad total (pendiente 1)")
 ejes[1].axhline(50, color="gray", linewidth=0.6, linestyle="--", label="Movilidad total (pendiente 0)")
-ejes[1].set_xlabel("Percentil de riqueza de origen")
-ejes[1].set_ylabel("Percentil de riqueza actual (promedio)")
-ejes[1].set_title("B. Curva rango-rango")
+ejes[1].set(xlabel="Percentil de riqueza de origen", ylabel="Percentil de riqueza actual (promedio)",
+            title="B. Curva rango-rango")
 ejes[1].legend(fontsize=7)
-plt.tight_layout()
-plt.savefig("resultados/fig2_movilidad.png", dpi=150)
-plt.close()
+guardar(fig, "fig2_movilidad")
 
-# ---------------------------------------------------------------
-# Figura 3: heterogeneidad de la pendiente rango-rango
-# ---------------------------------------------------------------
-plt.figure(figsize=(7, 4.5))
-y = np.arange(len(heterogeneidad))
-plt.errorbar(heterogeneidad["beta"], y, xerr=1.96 * heterogeneidad["se"], fmt="o", color="black", ecolor="gray")
-plt.axvline(base["beta"], color=AZUL, linestyle="--", label="Nacional")
-plt.yticks(y, heterogeneidad["categoria"], fontsize=8)
-plt.xlabel("Pendiente rango-rango (IC 95%)")
-plt.legend()
-plt.tight_layout()
-plt.savefig("resultados/fig3_heterogeneidad.png", dpi=150)
-plt.close()
+fig, eje = plt.subplots(figsize=(7, 4.5))
+eje.errorbar(heterogeneidad["beta"], range(len(heterogeneidad)), xerr=1.96 * heterogeneidad["se"], fmt="o",
+             color="black", ecolor="gray")
+eje.axvline(base["beta"], color=AZUL, linestyle="--", label="Nacional")
+eje.set_yticks(range(len(heterogeneidad)), heterogeneidad["categoria"], fontsize=8)
+eje.set_xlabel("Pendiente rango-rango (IC 95%)")
+eje.legend()
+guardar(fig, "fig3_heterogeneidad")
 
-# ---------------------------------------------------------------
-# Figura 4: efecto de cada variable según la edad (modelo 4)
-# ---------------------------------------------------------------
-plt.figure(figsize=(7, 4.5))
+fig, eje = plt.subplots(figsize=(7, 4.5))
 for variable, color in [("Padre", AZUL), ("Madre", NARANJA), ("Riqueza", VERDE)]:
     s = efectos[efectos["variable"] == variable]
-    plt.plot(s["edad"], s["efecto"], color=color, label=variable)
-    plt.fill_between(s["edad"], s["efecto"] - 1.96 * s["se"], s["efecto"] + 1.96 * s["se"], color=color, alpha=0.2)
-plt.axhline(0, color="gray", linewidth=0.8)
-plt.xlabel("Edad del informante")
-plt.ylabel("Efecto sobre los años de escolaridad")
-plt.title("Efecto de cada variable por edad (modelo 4)")
-plt.legend()
-plt.tight_layout()
-plt.savefig("resultados/fig4_educacion.png", dpi=150)
-plt.close()
+    eje.plot(s["edad"], s["efecto"], color=color, label=variable)
+    eje.fill_between(s["edad"], s["efecto"] - 1.96 * s["se"], s["efecto"] + 1.96 * s["se"], color=color, alpha=0.2)
+eje.axhline(0, color="gray", linewidth=0.8)
+eje.set(xlabel="Edad del informante", ylabel="Efecto sobre los años de escolaridad",
+        title="Efecto de cada variable por edad (modelo 4)")
+eje.legend()
+guardar(fig, "fig4_educacion")
 
-# ---------------------------------------------------------------
-# Figura 5: escolaridad y riqueza
-# ---------------------------------------------------------------
 fig, ejes = plt.subplots(1, 2, figsize=(11, 4))
 niveles = esc_riq["nivel"].unique()
 x = np.arange(len(niveles))
-for i, (generacion, color) in enumerate([("Origen", AZUL), ("Actual", VERDE)]):
-    s = esc_riq[esc_riq["generacion"] == generacion]
-    ejes[0].bar(x + (i - 0.5) * 0.4, s["percentil_medio"], width=0.4, color=color, label=generacion)
-    ejes[1].bar(x + (i - 0.5) * 0.4, s["pct_en_Q5"], width=0.4, color=color, label=generacion)
-for eje in ejes:
-    eje.set_xticks(x)
-    eje.set_xticklabels(niveles, fontsize=7)
+for i, (gen, color) in enumerate([("Origen", AZUL), ("Actual", VERDE)]):
+    s = esc_riq[esc_riq["generacion"] == gen]
+    ejes[0].bar(x + (i - 0.5) * 0.4, s["percentil_medio"], width=0.4, color=color, label=gen)
+    ejes[1].bar(x + (i - 0.5) * 0.4, s["pct_en_Q5"], width=0.4, color=color, label=gen)
+for eje, ylabel, titulo in [(ejes[0], "Percentil medio de riqueza", "A. Riqueza media por escolaridad"),
+                            (ejes[1], "% en el quintil más rico", "B. Proporción en el quintil más rico")]:
+    eje.set_xticks(x, niveles, fontsize=7)
+    eje.set(ylabel=ylabel, title=titulo)
     eje.legend()
-ejes[0].set_ylabel("Percentil medio de riqueza")
-ejes[0].set_title("A. Riqueza media por escolaridad")
-ejes[1].set_ylabel("% en el quintil más rico")
-ejes[1].set_title("B. Proporción en el quintil más rico")
-plt.tight_layout()
-plt.savefig("resultados/fig5_escolaridad_riqueza.png", dpi=150)
-plt.close()
-
-print("Listo. Gráficas en la carpeta resultados/")
+guardar(fig, "fig5_escolaridad_riqueza")

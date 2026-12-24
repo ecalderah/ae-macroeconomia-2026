@@ -1,7 +1,3 @@
-# Ensayo 2: gráficas
-# Primero hay que correr analisis.py, porque aquí se leen sus resultados.
-# Para correrlo: python figuras.py
-
 import json
 import numpy as np
 import pandas as pd
@@ -9,97 +5,63 @@ import matplotlib.pyplot as plt
 
 with open("resultados/resultados.json") as archivo:
     res = json.load(archivo)
-
 GRUPOS = ["Oscuro (A-E)", "Medio (F-H)", "Claro (I-K)"]
-COLORES = {"Oscuro (A-E)": "#8c510a", "Medio (F-H)": "#d8b365", "Claro (I-K)": "#5ab4ac"}
+COLORES = dict(zip(GRUPOS, ["#8c510a", "#d8b365", "#5ab4ac"]))
 ENCUESTAS = [("MMSI", "MMSI 2016", "mmsi"), ("EMOVI", "ESRU-EMOVI 2017", "emovi")]
-LETRAS = "ABCDEFGHIJK"
 
-# ---------------------------------------------------------------
-# Figura 1: distribución del tono y riqueza actual por tono
-# ---------------------------------------------------------------
+
+def guardar(fig, nombre):
+    fig.tight_layout()
+    fig.savefig(f"resultados/{nombre}.png", dpi=150)
+    plt.close(fig)
+
+
 fig, ejes = plt.subplots(1, 2, figsize=(11, 4))
-for i, (clave, nombre, archivo) in enumerate(ENCUESTAS):
-    dist = pd.Series(res[clave]["distribucion_tono"])
-    dist.index = dist.index.astype(float)
-    dist = dist.sort_index()
-    desplazamiento = (i - 0.5) * 0.4
-    ejes[0].bar(dist.index + desplazamiento, dist.values, width=0.4, label=nombre)
+for i, (clave, nombre, _) in enumerate(ENCUESTAS):
+    dist = pd.Series(res[clave]["distribucion_tono"]).rename(float).sort_index()
+    ejes[0].bar(dist.index + (i - 0.5) * 0.4, dist.values, width=0.4, label=nombre)
     por_tono = pd.DataFrame(res[clave]["por_tono"])
     ejes[1].plot(por_tono["tono"], por_tono["R_actual"], marker="o", label=nombre)
-for eje in ejes:
-    eje.set_xticks(range(1, 12))
-    eje.set_xticklabels(list(LETRAS))
-    eje.set_xlabel("Tono de piel (A = más oscuro, K = más claro)")
+for eje, ylabel, titulo in [(ejes[0], "% de la población", "A. Tono de piel autopercibido"),
+                            (ejes[1], "Percentil medio de riqueza actual", "B. Riqueza actual por tono")]:
+    eje.set_xticks(range(1, 12), list("ABCDEFGHIJK"))
+    eje.set(xlabel="Tono de piel (A = más oscuro, K = más claro)", ylabel=ylabel, title=titulo)
     eje.legend()
-ejes[0].set_ylabel("% de la población")
-ejes[0].set_title("A. Tono de piel autopercibido")
-ejes[1].set_ylabel("Percentil medio de riqueza actual")
-ejes[1].set_title("B. Riqueza actual por tono")
-plt.tight_layout()
-plt.savefig("resultados/e2f1_tono.png", dpi=150)
-plt.close()
+guardar(fig, "e2f1_tono")
 
-# ---------------------------------------------------------------
-# Figura 2: curvas rango-rango por grupo de tono
-# ---------------------------------------------------------------
 fig, ejes = plt.subplots(1, 2, figsize=(11, 4.5), sharey=True)
-for eje, (clave, nombre, archivo) in zip(ejes, ENCUESTAS):
-    curva = pd.read_csv("resultados/curva_" + archivo + ".csv")
-    for g in GRUPOS:
-        s = curva[curva["grupo"] == g]
+for eje, (_, nombre, archivo) in zip(ejes, ENCUESTAS):
+    curva = pd.read_csv(f"resultados/curva_{archivo}.csv")
+    for g, s in curva.groupby("grupo", sort=False):
         eje.plot(s["x"], s["y"], marker="o", color=COLORES[g], label=g)
     eje.plot([0, 100], [0, 100], color="gray", linestyle=":", linewidth=0.8)
-    eje.set_xlabel("Percentil de riqueza de origen")
-    eje.set_title(nombre)
+    eje.set(xlabel="Percentil de riqueza de origen", title=nombre)
     eje.legend()
 ejes[0].set_ylabel("Percentil de riqueza actual")
-plt.tight_layout()
-plt.savefig("resultados/e2f2_rangos.png", dpi=150)
-plt.close()
+guardar(fig, "e2f2_rangos")
 
-# ---------------------------------------------------------------
-# Figura 3: brecha claro - oscuro con el mismo origen, en cada modelo
-# ---------------------------------------------------------------
-modelos = [("M1", "M1: mismo origen"), ("M3", "M3: + origen indígena"),
-           ("M3_muestra_M4", "M3 (muestra de M4)"), ("M4", "M4: + escolaridad propia")]
-plt.figure(figsize=(8, 4))
-for i, (clave, nombre, archivo) in enumerate(ENCUESTAS):
-    for j, (m, etiqueta) in enumerate(modelos):
-        brecha = res[clave]["modelos"][m]["brecha"]
-        se = res[clave]["modelos"][m]["se_brecha"]
-        y = j + (i - 0.5) * 0.3
-        if j == 0:
-            plt.errorbar(brecha, y, xerr=1.96 * se, fmt="o", color=["black", "steelblue"][i], label=nombre)
-        else:
-            plt.errorbar(brecha, y, xerr=1.96 * se, fmt="o", color=["black", "steelblue"][i])
-plt.axvline(0, color="gray", linewidth=0.8)
-plt.yticks(range(len(modelos)), [m[1] for m in modelos])
-plt.gca().invert_yaxis()
-plt.xlabel("Ventaja de la piel clara sobre la oscura (percentiles de riqueza actual), IC 95%")
-plt.legend()
-plt.tight_layout()
-plt.savefig("resultados/e2f3_brecha.png", dpi=150)
-plt.close()
+MODELOS = [("M1", "M1: mismo origen"), ("M3", "M3: + origen indígena"), ("M3_muestra_M4", "M3 (muestra de M4)"),
+           ("M4", "M4: + escolaridad propia")]
+fig, eje = plt.subplots(figsize=(8, 4))
+for i, ((clave, nombre, _), color) in enumerate(zip(ENCUESTAS, ["black", "steelblue"])):
+    brechas = [res[clave]["modelos"][m]["brecha"] for m, _ in MODELOS]
+    errores = [1.96 * res[clave]["modelos"][m]["se_brecha"] for m, _ in MODELOS]
+    eje.errorbar(brechas, np.arange(len(MODELOS)) + (i - 0.5) * 0.3, xerr=errores, fmt="o", color=color, label=nombre)
+eje.axvline(0, color="gray", linewidth=0.8)
+eje.set_yticks(range(len(MODELOS)), [m[1] for m in MODELOS])
+eje.invert_yaxis()
+eje.set_xlabel("Ventaja de la piel clara sobre la oscura (percentiles de riqueza actual), IC 95%")
+eje.legend()
+guardar(fig, "e2f3_brecha")
 
-# ---------------------------------------------------------------
-# Figura 4: quedarse abajo y subir, por grupo de tono
-# ---------------------------------------------------------------
 fig, ejes = plt.subplots(1, 2, figsize=(11, 4))
-x = np.arange(3)
-for i, (clave, nombre, archivo) in enumerate(ENCUESTAS):
+for i, (clave, nombre, _) in enumerate(ENCUESTAS):
     desc = pd.DataFrame(res[clave]["descriptivos"])
-    ejes[0].bar(x + (i - 0.5) * 0.4, desc["P11"], width=0.4, label=nombre)
-    ejes[1].bar(x + (i - 0.5) * 0.4, desc["ascenso_40_a_40"], width=0.4, label=nombre)
-for eje in ejes:
-    eje.set_xticks(x)
-    eje.set_xticklabels(GRUPOS)
-    eje.set_ylabel("%")
+    for eje, columna in zip(ejes, ("P11", "ascenso_40_a_40")):
+        eje.bar(np.arange(3) + (i - 0.5) * 0.4, desc[columna], width=0.4, label=nombre)
+for eje, titulo in zip(ejes, ("A. Nacen en el quintil más pobre y se quedan",
+                              "B. Nacen en el 40% más pobre y llegan al 40% más rico")):
+    eje.set_xticks(range(3), GRUPOS)
+    eje.set(ylabel="%", title=titulo)
     eje.legend()
-ejes[0].set_title("A. Nacen en el quintil más pobre y se quedan")
-ejes[1].set_title("B. Nacen en el 40% más pobre y llegan al 40% más rico")
-plt.tight_layout()
-plt.savefig("resultados/e2f4_extremos.png", dpi=150)
-plt.close()
-
-print("Listo. Gráficas en la carpeta resultados/")
+guardar(fig, "e2f4_extremos")
